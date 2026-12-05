@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Chat</title>
+<style>
+  body { font-family: sans-serif; max-width: 800px; margin: 20px auto; }
+  #room { display: none; }
+  #msgs { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: 5px; }
+  .deleted { color: #999; font-style: italic; }
+</style>
+</head>
+<body>
+<p>Seu nome: <input id="name" value="user"></p>
+
+<div id="lobby">
+  <h3>Salas</h3>
+  <ul id="rooms"></ul>
+  <input id="roomName" placeholder="nome da sala"> <button onclick="createRoom()">Criar</button>
+</div>
+
+<div id="room">
+  <h3 id="title"></h3>
+  <p>Online: <span id="online"></span></p>
+  <div id="msgs"></div>
+  <input id="text" size="60"> <button onclick="send()">Enviar</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+let roomId, es, hb;
+const seen = new Set();
+
+async function loadRooms() {
+  const rooms = await (await fetch('/rooms')).json();
+  $('rooms').innerHTML = '';
+  for (const r of rooms) {
+    const li = document.createElement('li');
+    li.innerHTML = `<a href="#">${esc(r.name)}</a> (${r.id})`;
+    li.onclick = () => join(r);
+    $('rooms').appendChild(li);
+  }
+}
+
+async function createRoom() {
+  await fetch('/rooms', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                         body: JSON.stringify({name: $('roomName').value})});
+  loadRooms();
+}
+
+function join(r) {
+  roomId = r.id;
+  $('lobby').style.display = 'none';
+  $('room').style.display = 'block';
+  $('title').textContent = r.name;
+  es = new EventSource(`/rooms/${roomId}/events`);
+  es.addEventListener('message', e => {
+    const m = JSON.parse(e.data);
+    if (seen.has(m.seq)) return;
+    seen.add(m.seq);
+    const div = document.createElement('div');
+    div.id = 'm' + m.seq;
+    div.innerHTML = `<b>${esc(m.name)}</b>: ${esc(m.text)} <button>x</button>`;
+    div.querySelector('button').onclick = () => fetch(`/rooms/${roomId}/messages/${m.seq}`, {method: 'DELETE'});
+    $('msgs').appendChild(div);
+    if (m.deleted) markDeleted(m);
+    $('msgs').scrollTop = 1e9;
+  });
+  es.addEventListener('delete', e => markDeleted(JSON.parse(e.data)));
+  es.addEventListener('presence', loadPresence);
+  heartbeat();
+  hb = setInterval(heartbeat, 10000);
+}
+
+function markDeleted(m) {
+  const div = $('m' + m.seq);
+  if (div) { div.className = 'deleted'; div.innerHTML = `<b>${esc(m.name)}</b>: (apagada)`; }
+}
+
+async function heartbeat() {
+  await fetch(`/rooms/${roomId}/heartbeat`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                              body: JSON.stringify({name: $('name').value})});
+  loadPresence();
+}
+
+async function loadPresence() {
+  $('online').textContent = (await (await fetch(`/rooms/${roomId}/presence`)).json()).join(', ');
+}
+
+async function send() {
+  await fetch(`/rooms/${roomId}/messages`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID()},
+    body: JSON.stringify({name: $('name').value, text: $('text').value})});
+  $('text').value = '';
+}
+
+loadRooms();
+</script>
+</body>
+</html>
