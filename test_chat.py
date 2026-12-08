@@ -15,7 +15,7 @@ def new_room():
 
 def send(rid, text, key=None):
     headers = {"Idempotency-Key": key} if key else {}
-    return requests.post(f"{BASE}/rooms/{rid}/messages", json={"name": "ana", "text": text}, headers=headers)
+    return requests.post(f"{BASE}/rooms/{rid}/messages", json={"name": "carla", "text": text}, headers=headers)
 
 
 # --- API REST ---

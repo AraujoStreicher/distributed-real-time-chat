@@ -15,7 +15,6 @@ r = redis.Redis(host=os.environ.get("REDIS_HOST", "localhost"), port=6379, decod
 app = Flask(__name__, static_folder="static", static_url_path="")
 
 # Envio atômico: idempotência + sequência + histórico + publicação numa única execução no Redis.
-# KEYS: seq, msgs, idem ('' se não houver), canal | ARGV: name, text, ts, history_size, ttl
 SEND = r.register_script("""
 if KEYS[3] ~= '' then
   local old = redis.call('GET', KEYS[3])
